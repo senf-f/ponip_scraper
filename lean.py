@@ -48,8 +48,34 @@ VRSTA_NEKRETNINE = CONFIG["vrsta_nekretnine"]
 logger.add(LOG_FILES, rotation="1 year")
 logger.add(sys.stdout, format="{time} {level} {message}", level="INFO")
 
+# CSV column indices
+COL_NADLEZNO_TIJELO = 0
+COL_POSLOVNI_BROJ = 1
+COL_OPIS = 2
+COL_VRSTA_PREDMETA = 3
+COL_OPSEG_IMOVINE = 4
+COL_UTVRDJENA_VRIJEDNOST = 5
+COL_NAPOMENA_UZ_DETALJE = 6
+COL_ID = 8
+COL_BROJ_DRAZBE = 9
+COL_DATUM_ODLUKE = 10
+COL_DATUM_POCETKA = 11
+COL_DATUM_POCETKA_NADMETANJA = 12
+COL_DATUM_ZAVRSETKA_NADMETANJA = 13
+COL_OSTALI_UVJETI_PRODAJE = 15
+COL_MIN_CIJENA = 16
+COL_POCETNA_CIJENA = 17
+COL_IZNOS_DRAZBENOG_KORAKA = 18
+COL_JAMCEVINA = 20
+COL_OSTALI_UVJETI_ZA_JAMCEVINU = 21
+COL_RAZGLEDAVANJE = 22
+COL_NAPOMENA_UZ_UVJETE_PRODAJE = 23
+
 
 def parsiraj_csv():
+    if BASE_DIR and not os.path.exists(BASE_DIR):
+        raise FileNotFoundError(f"Base directory does not exist: {BASE_DIR}")
+
     start = perf_counter()
     errors = ""
     nepotpuni = []
@@ -84,66 +110,67 @@ def parsiraj_csv():
 
                 try:
                     # Nepotpuni podaci
-                    if len(fields) != 26 or fields[13] == "":
+                    if len(fields) != 26 or fields[COL_DATUM_ZAVRSETKA_NADMETANJA] == "":
                         nepotpuni += [fields]
                         ## MM kako hendlati nepotpune
                         continue
 
                     # Datum i vrijeme početka nadmetanja
-                    if datetime.strptime(fields[13][1:-1], "%Y-%m-%d %H:%M:%S") < datetime.today():
+                    if datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S") < datetime.today():
                         continue
 
                     # Je li već korišten
-                    if fields[8] in id_evi:
+                    if fields[COL_ID] in id_evi:
                         continue
 
                     # Opis
-                    if not any(grad in fields[2][1:-1] for grad in GRADOVI):
+                    opis = fields[COL_OPIS][1:-1]
+                    if not any(grad in opis for grad in GRADOVI):
                         continue
 
-                    if not any(vrsta in fields[2][1:-1] for vrsta in VRSTA_NEKRETNINE):
+                    if not any(vrsta in opis for vrsta in VRSTA_NEKRETNINE):
                         continue
 
                     # Minimalna zakonska cijena ispod koje se predmet prodaje ne može prodati
-                    if float(fields[16][1:-1]) > MAX_PRICE:
+                    if float(fields[COL_MIN_CIJENA][1:-1]) > MAX_PRICE:
                         continue
 
                     counter += 1
 
                 except ValueError as err:
                     # Debug dio zbog neujednačenog formatiranja
-                    errors += f"\nID: {fields[8]} | Error: {err}"
+                    errors += f"\nID: {fields[COL_ID]} | Error: {err}"
                     error_counter += 1
                     continue
 
                 # Create a Nekretnina instance
                 item = Nekretnina(
-                    nadlezno_tijelo=fields[0],
-                    poslovni_broj=fields[1],
-                    opis=fields[2][1:-1],
-                    vrsta_predmeta=fields[3],
-                    opseg_imovine=fields[4],
-                    utvrdjena_vrijednost=float(fields[5]),
-                    napomena_uz_detalje=fields[6],
-                    id=int(fields[8]),
-                    broj_drazbe=fields[9],
-                    datum_odluke=datetime.strptime(fields[10][1:-1], "%Y-%m-%d"),
-                    datum_pocetka=datetime.strptime(fields[11][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    datum_pocetka_nadmetanja=datetime.strptime(fields[12][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    datum_zavrsetka_nadmetanja=datetime.strptime(fields[13][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    ostali_uvjeti_prodaje=fields[15],
-                    min_cijena=float(fields[16][1:-1]),
-                    pocetna_cijena=float(fields[17]),
-                    iznos_drazbenog_koraka=float(fields[18]),
-                    jamcevina=float(fields[20]),
-                    ostali_uvjeti_za_jamcevinu=fields[21],
-                    razgledavanje=fields[22],
-                    napomena_uz_uvjete_prodaje=fields[23]
+                    nadlezno_tijelo=fields[COL_NADLEZNO_TIJELO],
+                    poslovni_broj=fields[COL_POSLOVNI_BROJ],
+                    opis=opis,
+                    vrsta_predmeta=fields[COL_VRSTA_PREDMETA],
+                    opseg_imovine=fields[COL_OPSEG_IMOVINE],
+                    utvrdjena_vrijednost=float(fields[COL_UTVRDJENA_VRIJEDNOST]),
+                    napomena_uz_detalje=fields[COL_NAPOMENA_UZ_DETALJE],
+                    id=int(fields[COL_ID]),
+                    broj_drazbe=fields[COL_BROJ_DRAZBE],
+                    datum_odluke=datetime.strptime(fields[COL_DATUM_ODLUKE][1:-1], "%Y-%m-%d"),
+                    datum_pocetka=datetime.strptime(fields[COL_DATUM_POCETKA][1:-1], "%Y-%m-%d %H:%M:%S"),
+                    datum_pocetka_nadmetanja=datetime.strptime(fields[COL_DATUM_POCETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S"),
+                    datum_zavrsetka_nadmetanja=datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S"),
+                    ostali_uvjeti_prodaje=fields[COL_OSTALI_UVJETI_PRODAJE],
+                    min_cijena=float(fields[COL_MIN_CIJENA][1:-1]),
+                    pocetna_cijena=float(fields[COL_POCETNA_CIJENA]),
+                    iznos_drazbenog_koraka=float(fields[COL_IZNOS_DRAZBENOG_KORAKA]),
+                    jamcevina=float(fields[COL_JAMCEVINA]),
+                    ostali_uvjeti_za_jamcevinu=fields[COL_OSTALI_UVJETI_ZA_JAMCEVINU],
+                    razgledavanje=fields[COL_RAZGLEDAVANJE],
+                    napomena_uz_uvjete_prodaje=fields[COL_NAPOMENA_UZ_UVJETE_PRODAJE]
                 )
 
                 # Add to database
                 session.merge(item)
-                new_ids.append(fields[8])
+                new_ids.append(fields[COL_ID])
 
                 # Notify and log the result
                 result = f"ID: {item.id} | Opis: {item.opis} | Cijena: {item.pocetna_cijena}"

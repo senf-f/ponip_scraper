@@ -26,5 +26,3 @@ def validate_config(config):
     for key in required_keys:
         if key not in config:
             raise KeyError(f"Missing required configuration: {key}")
-    if not os.path.exists(config["directory_base"]):
-        raise FileNotFoundError(f"Base directory does not exist: {config['directory_base']}")

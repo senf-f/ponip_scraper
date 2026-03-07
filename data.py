@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import Column, Integer, String, Float, DateTime, Text
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import DeclarativeBase
 
-# Base class for all SQLAlchemy models
-Base = declarative_base()
+
+class Base(DeclarativeBase):
+    pass
 
 
 # Nekretnina model mapped to the properties table
