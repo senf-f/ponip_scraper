@@ -5,11 +5,15 @@ import sys
 from datetime import datetime
 from time import perf_counter
 
+import tempfile
+
 import requests
 from dotenv import load_dotenv
 from loguru import logger
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
+import creds
 
 from configurator import load_config, validate_config
 from data import Nekretnina, Base  # Updated for SQLAlchemy ORM integration
@@ -71,6 +75,7 @@ def parsiraj_csv():
             next(f)
             counter = 0
             error_counter = 0
+            new_ids = []
 
             # Iterate over the lines
             for count, line in enumerate(f):
@@ -138,7 +143,7 @@ def parsiraj_csv():
 
                 # Add to database
                 session.merge(item)
-                id_evi.append(fields[8])
+                new_ids.append(fields[8])
 
                 # Notify and log the result
                 result = f"ID: {item.id} | Opis: {item.opis} | Cijena: {item.pocetna_cijena}"
@@ -147,13 +152,21 @@ def parsiraj_csv():
 
             # Commit all changes to the database
             session.commit()
+            id_evi.extend(new_ids)
 
         footer = f"Counter: {counter} | Errors: {error_counter} | Performance: {perf_counter() - start} s\n"
         logger.info(footer)
 
-        # Update processed IDs
-        with open(os.path.join(BASE_DIR, 'idevi'), mode="wt") as fi:
-            fi.write("\n".join(id_evi))
+        # Update processed IDs (atomic write to prevent corruption on crash)
+        idevi_path = os.path.join(BASE_DIR, 'idevi')
+        fd, tmp_path = tempfile.mkstemp(dir=BASE_DIR, prefix='idevi_')
+        try:
+            with os.fdopen(fd, 'w') as fi:
+                fi.write("\n".join(id_evi))
+            os.replace(tmp_path, idevi_path)
+        except:
+            os.unlink(tmp_path)
+            raise
 
         if error_counter:
             send_to_telegram(content=f"Greške na 'PONIP' scraperu:\n{errors}\n{footer}")
@@ -163,8 +176,6 @@ def parsiraj_csv():
 
 
 def send_to_telegram(content):
-    import creds
-
     api_token = creds.TELEGRAM_API_TOKEN_PONIP
     chat_id = creds.TELEGRAM_CHAT_ID
 
