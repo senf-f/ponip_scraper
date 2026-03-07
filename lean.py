@@ -52,13 +52,14 @@ def parsiraj_csv():
     logger.info(f"[*] Current directory: {os.getcwd()}")
 
     # Download the CSV file
-    r = requests.get(CSV_URL, stream=True)
+    r = requests.get(CSV_URL, stream=True, timeout=30)
+    r.raise_for_status()
     csv_path = os.path.join(BASE_DIR, 'ponip_ocevidnik.csv').replace("\\", "/")
     with open(csv_path, 'wb') as file:
         file.write(r.content)
 
     with open(os.path.join(BASE_DIR, 'idevi')) as f:
-        id_evi = f.read().splitlines()
+        id_evi = [line for line in f.read().splitlines() if line]
 
     # Open a database session
     session = SessionLocal()
@@ -151,7 +152,7 @@ def parsiraj_csv():
         logger.info(footer)
 
         # Update processed IDs
-        with open(f"{BASE_DIR}idevi", mode="wt") as fi:
+        with open(os.path.join(BASE_DIR, 'idevi'), mode="wt") as fi:
             fi.write("\n".join(id_evi))
 
         if error_counter:
