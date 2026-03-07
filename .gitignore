@@ -13,3 +13,6 @@ config.dev.json
 
 /logs
 /test_database.db
+
+.idea/
+ponip_scraper.log
