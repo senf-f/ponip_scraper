@@ -33,7 +33,6 @@ else:
 # Database configuration
 engine = create_engine(DATABASE_URL)
 
-logger.debug(f"[M] DATABASE_URL={DATABASE_URL}")
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 BASE_DIR = CONFIG["directory_base"]
