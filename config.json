@@ -1,5 +1,5 @@
 {
-  "directory_base": "/opt/ponip/scraper/",
+  "directory_base": "/opt/ponip-scraper/",
   "log_files": "/var/log/scrapers/ponip_scraper.log",
   "csv_url": "https://ponip.fina.hr/ocevidnik-web/preuzmi/csv",
   "max_price": 300000,
