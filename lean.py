@@ -1,9 +1,10 @@
 #!/usr/bin/python3
 
+import csv
 import os
 import sys
 from datetime import datetime
-from time import perf_counter
+from time import perf_counter, sleep
 
 import tempfile
 
@@ -95,27 +96,26 @@ def parsiraj_csv():
 
     try:
         # Open the CSV file
-        with open(csv_path, 'r', encoding='utf-8') as f:
+        # newline='' + csv.reader: quoted fields may contain ';' and line breaks,
+        # so a record can span several physical lines. Quotes are removed by the reader.
+        with open(csv_path, 'r', encoding='utf-8', newline='') as f:
+            reader = csv.reader(f, delimiter=';', quotechar='"')
             # Skip first line (header)
-            next(f)
+            next(reader)
             counter = 0
             error_counter = 0
             new_ids = []
 
-            # Iterate over the lines
-            for count, line in enumerate(f):
-                # Split the line on the comma separator
-                fields = line.strip().split(';')
-
+            for fields in reader:
                 try:
                     # Nepotpuni podaci
-                    if len(fields) != 26 or fields[COL_DATUM_ZAVRSETKA_NADMETANJA] == "":
+                    if len(fields) != EXPECTED_FIELDS_COUNT or fields[COL_DATUM_ZAVRSETKA_NADMETANJA] == "":
                         nepotpuni += [fields]
                         ## MM kako hendlati nepotpune
                         continue
 
-                    # Datum i vrijeme početka nadmetanja
-                    if datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S") < datetime.today():
+                    # Datum i vrijeme završetka nadmetanja
+                    if datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA], "%Y-%m-%d %H:%M:%S") < datetime.today():
                         continue
 
                     # Je li već korišten
@@ -123,7 +123,7 @@ def parsiraj_csv():
                         continue
 
                     # Opis
-                    opis = fields[COL_OPIS][1:-1]
+                    opis = fields[COL_OPIS]
                     if not any(grad in opis for grad in GRADOVI):
                         continue
 
@@ -131,8 +131,34 @@ def parsiraj_csv():
                         continue
 
                     # Minimalna zakonska cijena ispod koje se predmet prodaje ne može prodati
-                    if float(fields[COL_MIN_CIJENA][1:-1]) > MAX_PRICE:
+                    if float(fields[COL_MIN_CIJENA]) > MAX_PRICE:
                         continue
+
+                    # Create a Nekretnina instance (inside try: one malformed row is
+                    # reported as an error instead of aborting the whole run)
+                    item = Nekretnina(
+                        nadlezno_tijelo=fields[COL_NADLEZNO_TIJELO],
+                        poslovni_broj=fields[COL_POSLOVNI_BROJ],
+                        opis=opis,
+                        vrsta_predmeta=fields[COL_VRSTA_PREDMETA],
+                        opseg_imovine=fields[COL_OPSEG_IMOVINE],
+                        utvrdjena_vrijednost=float(fields[COL_UTVRDJENA_VRIJEDNOST]),
+                        napomena_uz_detalje=fields[COL_NAPOMENA_UZ_DETALJE],
+                        id=int(fields[COL_ID]),
+                        broj_drazbe=fields[COL_BROJ_DRAZBE],
+                        datum_odluke=datetime.strptime(fields[COL_DATUM_ODLUKE], "%Y-%m-%d"),
+                        datum_pocetka=datetime.strptime(fields[COL_DATUM_POCETKA], "%Y-%m-%d %H:%M:%S"),
+                        datum_pocetka_nadmetanja=datetime.strptime(fields[COL_DATUM_POCETKA_NADMETANJA], "%Y-%m-%d %H:%M:%S"),
+                        datum_zavrsetka_nadmetanja=datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA], "%Y-%m-%d %H:%M:%S"),
+                        ostali_uvjeti_prodaje=fields[COL_OSTALI_UVJETI_PRODAJE],
+                        min_cijena=float(fields[COL_MIN_CIJENA]),
+                        pocetna_cijena=float(fields[COL_POCETNA_CIJENA]),
+                        iznos_drazbenog_koraka=float(fields[COL_IZNOS_DRAZBENOG_KORAKA]),
+                        jamcevina=float(fields[COL_JAMCEVINA]),
+                        ostali_uvjeti_za_jamcevinu=fields[COL_OSTALI_UVJETI_ZA_JAMCEVINU],
+                        razgledavanje=fields[COL_RAZGLEDAVANJE],
+                        napomena_uz_uvjete_prodaje=fields[COL_NAPOMENA_UZ_UVJETE_PRODAJE]
+                    )
 
                     counter += 1
 
@@ -141,31 +167,6 @@ def parsiraj_csv():
                     errors += f"\nID: {fields[COL_ID]} | Error: {err}"
                     error_counter += 1
                     continue
-
-                # Create a Nekretnina instance
-                item = Nekretnina(
-                    nadlezno_tijelo=fields[COL_NADLEZNO_TIJELO],
-                    poslovni_broj=fields[COL_POSLOVNI_BROJ],
-                    opis=opis,
-                    vrsta_predmeta=fields[COL_VRSTA_PREDMETA],
-                    opseg_imovine=fields[COL_OPSEG_IMOVINE],
-                    utvrdjena_vrijednost=float(fields[COL_UTVRDJENA_VRIJEDNOST]),
-                    napomena_uz_detalje=fields[COL_NAPOMENA_UZ_DETALJE],
-                    id=int(fields[COL_ID]),
-                    broj_drazbe=fields[COL_BROJ_DRAZBE],
-                    datum_odluke=datetime.strptime(fields[COL_DATUM_ODLUKE][1:-1], "%Y-%m-%d"),
-                    datum_pocetka=datetime.strptime(fields[COL_DATUM_POCETKA][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    datum_pocetka_nadmetanja=datetime.strptime(fields[COL_DATUM_POCETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    datum_zavrsetka_nadmetanja=datetime.strptime(fields[COL_DATUM_ZAVRSETKA_NADMETANJA][1:-1], "%Y-%m-%d %H:%M:%S"),
-                    ostali_uvjeti_prodaje=fields[COL_OSTALI_UVJETI_PRODAJE],
-                    min_cijena=float(fields[COL_MIN_CIJENA][1:-1]),
-                    pocetna_cijena=float(fields[COL_POCETNA_CIJENA]),
-                    iznos_drazbenog_koraka=float(fields[COL_IZNOS_DRAZBENOG_KORAKA]),
-                    jamcevina=float(fields[COL_JAMCEVINA]),
-                    ostali_uvjeti_za_jamcevinu=fields[COL_OSTALI_UVJETI_ZA_JAMCEVINU],
-                    razgledavanje=fields[COL_RAZGLEDAVANJE],
-                    napomena_uz_uvjete_prodaje=fields[COL_NAPOMENA_UZ_UVJETE_PRODAJE]
-                )
 
                 # Add to database
                 session.merge(item)
@@ -208,12 +209,23 @@ def send_to_telegram(content):
     api_url = f"https://api.telegram.org/bot{api_token}/sendMessage"
     ponip_url = "https://ponip.fina.hr/ocevidnik-web/pretrazivanje/nekretnina"
 
-    try:
-        response = requests.post(api_url, json={'chat_id': chat_id, 'text': f"{content}\n{ponip_url}"}, timeout=10)
-        response.raise_for_status()
-        logger.info("Telegram message sent successfully.")
-    except requests.RequestException as e:
-        logger.error(f"Failed to send Telegram message: {e}")
+    # Telegram rejects messages over 4096 chars; long descriptions would otherwise be lost
+    payload = {'chat_id': chat_id, 'text': f"{content[:4000]}\n{ponip_url}"}
+    for attempt in range(3):
+        try:
+            response = requests.post(api_url, json=payload, timeout=10)
+            if response.status_code == 429 and attempt < 2:
+                # Rate limited (e.g. a burst of new listings): wait as Telegram asks, then retry
+                retry_after = response.json().get('parameters', {}).get('retry_after', 5)
+                logger.warning(f"Telegram rate limit, retrying in {retry_after} s")
+                sleep(min(retry_after, 60) + 1)
+                continue
+            response.raise_for_status()
+            logger.info("Telegram message sent successfully.")
+            return
+        except requests.RequestException as e:
+            logger.error(f"Failed to send Telegram message: {e}")
+            return
 
 
 def initialize_database():

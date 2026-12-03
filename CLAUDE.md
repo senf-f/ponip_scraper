@@ -29,6 +29,6 @@ All code lives in `ponip_scraper/`:
 
 ## Key Details
 
-- CSV fields are semicolon-separated (`;`) with 26 expected columns; string values are quoted and stripped with `[1:-1]`.
+- CSV fields are semicolon-separated (`;`) with 26 expected columns, parsed with `csv.reader` (quoted descriptions contain `;` and line breaks, so one record can span several lines; the reader strips the quotes).
 - The `idevi` file is the deduplication mechanism — each processed listing ID is appended, and the file is rewritten after each run.
 - The git repo root is `ponip_scraper/` (one level down from the working directory).

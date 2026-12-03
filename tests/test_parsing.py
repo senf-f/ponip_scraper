@@ -289,3 +289,74 @@ def test_incomplete_line_is_skipped(setup_lean):
     session = lean.SessionLocal()
     assert session.query(Nekretnina).count() == 0
     session.close()
+
+
+def run_scraper(tmp_path):
+    import lean
+
+    with patch("lean.requests.get") as mock_get, \
+         patch("lean.send_to_telegram") as mock_tg:
+        mock_response = MagicMock()
+        mock_response.content = (tmp_path / "ponip_ocevidnik.csv").read_bytes()
+        mock_response.raise_for_status = MagicMock()
+        mock_get.return_value = mock_response
+
+        lean.initialize_database()
+        lean.parsiraj_csv()
+
+    session = lean.SessionLocal()
+    results = session.query(Nekretnina).order_by(Nekretnina.id).all()
+    session.close()
+    return results, mock_tg
+
+
+def test_quoted_description_with_newline_and_semicolon_is_saved(setup_lean):
+    """PONIP descriptions can span lines and contain ';' inside quotes (real CSV does)."""
+    tmp_path = setup_lean
+    opis = "Stan u Zagrebu;\npovršine 56 m2, 2. kat\nzk.ul. 388"
+    line = make_csv_line(opis=opis, id_val="22222")
+    write_csv(tmp_path, [line])
+
+    results, mock_tg = run_scraper(tmp_path)
+
+    assert [r.id for r in results] == [22222]
+    # write_text turns \n into \r\n on Windows; the reader keeps the field as written
+    assert results[0].opis.replace("\r\n", "\n") == opis
+    mock_tg.assert_called_once()
+
+
+def test_multiline_row_does_not_hide_following_rows(setup_lean):
+    tmp_path = setup_lean
+    lines = [
+        make_csv_line(opis="Kuća u Splitu,\nkuća s okućnicom", id_val="33333"),
+        make_csv_line(opis="Stan u Zagrebu, stan", id_val="44444"),
+    ]
+    write_csv(tmp_path, lines)
+
+    results, _ = run_scraper(tmp_path)
+
+    assert [r.id for r in results] == [33333, 44444]
+
+
+def test_stored_values_have_no_csv_quotes(setup_lean):
+    tmp_path = setup_lean
+    write_csv(tmp_path, [make_csv_line(opis="Stan u Zagrebu, stan", id_val="55555")])
+
+    results, _ = run_scraper(tmp_path)
+
+    assert results[0].opis == "Stan u Zagrebu, stan"
+    assert results[0].min_cijena == 50000.0
+
+
+def test_telegram_rate_limit_is_retried(setup_lean):
+    import lean
+
+    limited = MagicMock(status_code=429)
+    limited.json.return_value = {"parameters": {"retry_after": 3}}
+    ok = MagicMock(status_code=200)
+    with patch("lean.requests.post", side_effect=[limited, ok]) as mock_post, \
+         patch("lean.sleep") as mock_sleep:
+        lean.send_to_telegram("hello")
+
+    assert mock_post.call_count == 2
+    mock_sleep.assert_called_once_with(4)
