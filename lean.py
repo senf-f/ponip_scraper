@@ -173,7 +173,8 @@ def parsiraj_csv():
                 new_ids.append(fields[COL_ID])
 
                 # Notify and log the result
-                result = f"ID: {item.id} | Opis: {item.opis} | Cijena: {item.pocetna_cijena}"
+                result = (f"ID: {item.id} | Poslovni broj spisa: {item.poslovni_broj} | "
+                          f"Opis: {item.opis} | Cijena: {item.pocetna_cijena}")
                 send_to_telegram(content=f"Novo na PONIP scraperu:\n{result}")
                 logger.info(result)
 

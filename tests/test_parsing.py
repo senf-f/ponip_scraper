@@ -360,3 +360,14 @@ def test_telegram_rate_limit_is_retried(setup_lean):
 
     assert mock_post.call_count == 2
     mock_sleep.assert_called_once_with(4)
+
+
+def test_telegram_message_includes_poslovni_broj_spisa(setup_lean):
+    tmp_path = setup_lean
+    line = make_csv_line(opis="Stan u Zagrebu, stan", id_val="66666", poslovni_broj='"Ovr-123/2026"')
+    write_csv(tmp_path, [line])
+
+    _, mock_tg = run_scraper(tmp_path)
+
+    content = mock_tg.call_args.kwargs["content"]
+    assert "ID: 66666 | Poslovni broj spisa: Ovr-123/2026 | Opis: Stan u Zagrebu, stan" in content
